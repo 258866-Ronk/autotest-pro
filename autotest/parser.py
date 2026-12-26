@@ -42,6 +42,7 @@ def expand_data(cases, testcase_dir):
             expanded.append(case)
             continue
         csv_path = os.path.join(testcase_dir, case.data_source)
+        before = len(expanded)
         with open(csv_path, "r", encoding="utf-8-sig", newline="") as fh:
             for idx, row in enumerate(csv.DictReader(fh), 1):
                 vars_copy = dict(case.variables)
@@ -55,6 +56,8 @@ def expand_data(cases, testcase_dir):
                     variables=vars_copy,
                     tags=case.tags,
                 ))
+        if len(expanded) == before:
+            raise ValueError(f"No data rows for {case.name}: {case.data_source}")
     return expanded
 
 

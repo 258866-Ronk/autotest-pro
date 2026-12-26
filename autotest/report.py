@@ -36,7 +36,7 @@ def write_html(summary, path):
             for a in r.assertions)
         rows.append("<tr><td>%s</td><td class='%s'>%s</td><td>%s</td><td>%d ms</td><td>%s</td></tr>"
                     % (_esc(r.name), cls, badge, r.status_code, r.response_time_ms,
-                       asserts or _esc(r.error)))
+                       asserts + _esc(r.error)))
     doc = """<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <title>AutoTest Pro Report</title><style>
 body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:32px;color:#1f2937}
@@ -44,7 +44,7 @@ h1{color:#1b4d3e} .meta{color:#6b7280;margin-bottom:20px}
 .cards{display:flex;gap:14px;margin-bottom:24px}
 .card{background:#f3f7f4;border:1px solid #d6e2da;border-radius:10px;padding:16px 22px}
 .card b{display:block;font-size:28px;color:#1b4d3e}
-table{border-collapse:collapse;width:100%%;font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top}
 th{background:#f9fafb} .pass{color:#1b7a4b;font-weight:700} .fail{color:#b91c1c;font-weight:700}
 .as{color:#4b5563;padding:2px 0} code{background:#f3f4f6;padding:1px 4px;border-radius:4px}
@@ -52,7 +52,7 @@ th{background:#f9fafb} .pass{color:#1b7a4b;font-weight:700} .fail{color:#b91c1c;
 <div class="meta">Run @@RUN@@ · 环境 @@ENV@@ · @@BASE@@ · 开始 @@START@@</div>
 <div class="cards"><div class="card">用例<b>@@TOTAL@@</b></div>
 <div class="card">通过<b>@@PASSED@@</b></div><div class="card">失败<b>@@FAILED@@</b></div>
-<div class="card">通过率<b>@@RATE@@%%</b></div><div class="card">耗时<b>@@DURATION@@ ms</b></div></div>
+<div class="card">通过率<b>@@RATE@@%</b></div><div class="card">耗时<b>@@DURATION@@ ms</b></div></div>
 <table><thead><tr><th>用例</th><th>结果</th><th>状态码</th><th>响应</th><th>断言明细</th></tr></thead>
 <tbody>@@ROWS@@</tbody></table></body></html>"""
     return (doc.replace("@@RUN@@", _esc(summary.run_id))
