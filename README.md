@@ -13,11 +13,11 @@ Python 3 · requests · PyYAML · pytest · 标准库 http.server（内置 Mock 
 | 能力 | 说明 |
 |---|---|
 | YAML 用例 DSL | `request` / `assertions` / `extract` / `variables` / `dataSource` 五段式描述 |
-| 变量上下文 | `${var}` 占位符替换，支持父子作用域；**未知变量原样保留**，便于排错 |
+| 变量上下文 | `${var}` 占位符替换，支持父子作用域；CSV 行和局部变量仅在当前用例生效，未解析的变量会阻止请求并报错 |
 | 参数关联 | 上游用例 `extract` 的 token/orderId 自动注入下游用例 |
 | 结构化断言 | status_code / json_path / body_contains / response_time，支持 eq/ne/gt/gte/lt/lte/contains/not_null |
 | JSONPath 读取 | 自研轻量读取器，支持 `$.data.token`、`$.data[0].id` |
-| 数据驱动 | CSV 多行自动展开为多条用例 |
+| 数据驱动 | CSV 按行展开，示例含 3 组虚构登录数据，空表报错 |
 | 依赖感知调度 | 有 `${...}` 依赖或 `extract` 的用例走顺序组；无依赖用例才并发，避免上下文串味 |
 | 双格式报告 | HTML + JSON，含每条断言的 expected / actual 与真实响应耗时 |
 | 内置 Mock API | 标准库实现 login / orders / products / health，动态端口，零外部依赖 |
@@ -45,7 +45,7 @@ Total=8 Passed=8 Failed=0 PassRate=100.0% Duration=~60ms
 ## 设计要点
 
 1. **为什么有依赖的用例必须顺序执行**：并发 worker 各自持有子上下文，若 login 在子上下文提取 token，create_order 在另一个子上下文里读不到。因此含 `${...}` 或 `extract` 的用例强制走顺序组，共享同一 VariableContext。
-2. **未知变量为何原样保留**：`${missing}` 若被替换成空串，请求会静默发出错误参数；保留原样能让测试者一眼发现配置缺失。
+2. **失败如何传递**：渲染器保留未知占位符，执行器在发请求前检查并报告缺失变量名。上游断言或提取失败时清除该步输出，避免下游误用旧值。
 3. **断言的 expected/actual 全量落报告**：失败时能直接看到期望值与实际响应，不需要复现。
 4. **报告数字全部运行时测量**：响应耗时用 `time.perf_counter()`，不写死任何性能数据。
 

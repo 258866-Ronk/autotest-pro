@@ -12,4 +12,8 @@ assertions:
   - type: status_code
     op: eq
     expected: 200
+  - type: json_path
+    path: $.data.user
+    op: eq
+    expected: "${user}"
 dataSource: data/login_users.csv

@@ -12,7 +12,7 @@ from .report import write_all
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(prog="autotest", description="AutoTest Pro CLI")
-    p.add_argument("--root", default=None, help="project root (contains testcases/)")
+    p.add_argument("--root", default=None, help="directory containing YAML cases (default: testcases/)")
     p.add_argument("--env", default="environments/default.yaml")
     p.add_argument("--out", default="reports")
     p.add_argument("--mode", choices=["sequential", "parallel"], default="sequential")
@@ -30,39 +30,42 @@ def execute(args, root=None):
     env_path = args.env if os.path.isabs(args.env) else os.path.join(root, args.env)
     env = load_environment(env_path) if os.path.exists(env_path) else {}
 
+    cases = expand_data(load_cases(tc_dir), tc_dir)
+    if not cases:
+        raise ValueError("No test cases to execute")
     mock = None
     base_url = args.base_url or env.get("baseUrl", "")
     if not args.no_mock and not base_url:
         mock = MockAPI(args.port)
         mock.start()
         base_url = mock.base_url
-    client = HttpClient(base_url, timeout=env.get("timeout", 5))
+    try:
+        client = HttpClient(base_url, timeout=env.get("timeout", 5))
 
-    cases = expand_data(load_cases(tc_dir), tc_dir)
-    initial = dict(env.get("variables") or {})
-    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    t0 = time.perf_counter()
-    results = run(cases, client, VariableContext(initial), args.mode, args.threads)
-    duration = int((time.perf_counter() - t0) * 1000)
+        initial = dict(env.get("variables") or {})
+        started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        t0 = time.perf_counter()
+        results = run(cases, client, VariableContext(initial), args.mode, args.threads)
+        duration = int((time.perf_counter() - t0) * 1000)
 
-    passed = sum(1 for r in results if r.passed)
-    total = len(results)
-    summary = RunSummary(
-        run_id="RUN-" + datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6].upper(),
-        environment=os.path.basename(env_path), base_url=base_url, started_at=started,
-        duration_ms=duration, total=total, passed=passed, failed=total - passed,
-        pass_rate=round(passed * 100.0 / total, 1) if total else 0.0, results=results,
-    )
-    out_dir = args.out if os.path.isabs(args.out) else os.path.join(root, args.out)
-    write_all(summary, out_dir)
-    if args.report_json:
-        from .report import write_json
-        dest = args.report_json
-        os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
-        write_json(summary, dest)
-
-    if mock:
-        mock.close()
+        passed = sum(1 for r in results if r.passed)
+        total = len(results)
+        summary = RunSummary(
+            run_id="RUN-" + datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6].upper(),
+            environment=os.path.basename(env_path), base_url=base_url, started_at=started,
+            duration_ms=duration, total=total, passed=passed, failed=total - passed,
+            pass_rate=round(passed * 100.0 / total, 1) if total else 0.0, results=results,
+        )
+        out_dir = args.out if os.path.isabs(args.out) else os.path.join(root, args.out)
+        write_all(summary, out_dir)
+        if args.report_json:
+            from .report import write_json
+            dest = args.report_json
+            os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
+            write_json(summary, dest)
+    finally:
+        if mock:
+            mock.close()
 
     print("=" * 56)
     print("Run %s | %s" % (summary.run_id, summary.environment))
