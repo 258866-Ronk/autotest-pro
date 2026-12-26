@@ -6,3 +6,8 @@ data/
 *.log
 .venv/
 venv/
+
+# Keep private datasets excluded. Ship only the mock login fixture.
+!testcases/data/
+testcases/data/*
+!testcases/data/login_users.csv
