@@ -52,3 +52,24 @@ Total=8 Passed=8 Failed=0 PassRate=100.0% Duration=~60ms
 ## 姊妹项目
 
 TestHub（自动化测试管理平台）会调用本框架的 CLI 执行用例，解析 `report.json` 回填平台统计与质量门禁。
+
+## 订单边界用例与数据库断言
+
+内置模拟服务的金额规则为 1 到 10000 的整数。每次启动使用独立的 SQLite 内存库。
+原有 8 条演示用例保持不变。以下命令在仓库根目录执行。
+
+```bash
+python -m autotest.design --draft examples/amounts.json --out reports/review-1
+python -m autotest.cli --root reports/review-1 --out reports/run-1
+```
+
+第一步逐条显示候选值。输入 y 接受，回车跳过。选择新的输出目录可防止旧用例混入。
+样例有 14 条候选，含重复、错误预期和额外字段各一条。其余 11 条覆盖上下界及相邻值、
+区间内值、空值、字符串、布尔值和小数。全部接受时连同一条登录前置用例共 12 条。
+生成结果限内置模拟服务。正例用 `type: db_order` 按响应中的订单号参数化查询，
+比对订单号、金额和状态，同时用 JSONPath 检查金额是否符合输入。缺少记录或数据库时断言失败。
+反例验证 HTTP 400 及错误消息。测试通过本地 HTTP 执行，存在变量依赖时仍按顺序执行。
+
+可选命令 `python -m autotest.design --deepseek --out reports/review-2` 会在确认后发送一次
+付费请求，仅发送固定的模拟订单规则。请在本地终端输入密钥。CI 用模拟响应验证适配器，无需密钥。
+模型仅可返回金额和预期状态码，不能定义 URL、SQL 或请求头。只有规则校验和人工确认均通过的条目才导出。

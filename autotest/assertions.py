@@ -49,7 +49,7 @@ def _compare(actual, expected, op):
     raise ValueError("unsupported op: " + op)
 
 
-def evaluate(status_code, body_text, body_json, response_ms, assertions):
+def evaluate(status_code, body_text, body_json, response_ms, assertions, *, orders=None):
     results = []
     for a in assertions:  # type: Assertion
         if a.type == "status_code":
@@ -62,6 +62,18 @@ def evaluate(status_code, body_text, body_json, response_ms, assertions):
                 actual, ok = "PATH_NOT_FOUND: " + str(exc), False
         elif a.type == "body_contains":
             actual, ok = body_text, _compare(body_text, a.expected, "contains")
+        elif a.type == "db_order":
+            # Fixed projection, no SQL or database path from YAML.
+            data = body_json.get("data") if isinstance(body_json, dict) else None
+            valid = isinstance(data, dict) and isinstance(data.get("id"), str)
+            saved = orders.get(data["id"]) if orders is not None and valid else None
+            fields = ("id", "amount", "status")
+            actual = {k: data.get(k) for k in fields} if valid else None
+            ok = (saved is not None and a.op == "eq" and not a.path
+                  and a.expected is None and type(actual["amount"]) is int and actual == saved)
+            expected = saved if saved else "stored mock order required"
+            results.append(AssertionResult(a.type, a.path, a.op, expected, actual, ok))
+            continue
         elif a.type == "response_time":
             actual, ok = response_ms, _compare(response_ms, a.expected, a.op)
         else:
