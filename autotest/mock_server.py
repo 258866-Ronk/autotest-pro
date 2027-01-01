@@ -1,23 +1,31 @@
 """Dependency-free Mock API server using the standard library."""
-import json, threading
+import json, re, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from .orders import Orders
+from .orders import KeyConflict, Orders
 
 TOK = "mock-token-abc123"
+
+
+class LocalHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 128
 
 
 class MockAPI:
     def __init__(self, port=0):
         self.orders = Orders()
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), self._handler())
+        self.server = LocalHTTPServer(("127.0.0.1", port), self._handler())
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
     def _handler(self):
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            disable_nagle_algorithm = True
+            timeout = 10
+
             def log_message(self, *args):
                 pass
 
@@ -32,8 +40,11 @@ class MockAPI:
             def _json_body(self):
                 try:
                     n = int(self.headers.get("Content-Length", 0))
+                    if not 0 <= n <= 1048576 or self.headers.get("Transfer-Encoding"):
+                        raise ValueError
                     return json.loads(self.rfile.read(n) or b"{}")
-                except Exception:
+                except (ValueError, OSError):
+                    self.close_connection = True
                     return {}
 
             def do_GET(self):
@@ -62,7 +73,13 @@ class MockAPI:
                     amount = body.get("amount") if isinstance(body, dict) else None
                     if type(amount) is not int or not 1 <= amount <= 10000:
                         return self._send(400, {"msg": "invalid amount"})
-                    order = outer.orders.add(amount)
+                    keys = self.headers.get_all("Idempotency-Key", [])
+                    if keys and (len(keys) != 1 or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", keys[0])):
+                        return self._send(400, {"msg": "invalid idempotency key"})
+                    try:
+                        order = outer.orders.add(amount, keys[0] if keys else None)
+                    except KeyConflict:
+                        return self._send(409, {"msg": "key reused with different amount"})
                     return self._send(200, {"data": order})
                 return self._send(404, {"msg": "not found"})
 

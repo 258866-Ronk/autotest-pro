@@ -73,3 +73,9 @@ python -m autotest.cli --root reports/review-1 --out reports/run-1
 可选命令 `python -m autotest.design --deepseek --out reports/review-2` 会在确认后发送一次
 付费请求，仅发送固定的模拟订单规则。请在本地终端输入密钥。CI 用模拟响应验证适配器，无需密钥。
 模型仅可返回金额和预期状态码，不能定义 URL、SQL 或请求头。只有规则校验和人工确认均通过的条目才导出。
+
+## 订单幂等与并发回归
+
+- `python perf/probe.py`：同时发出 20 个同键请求，核对 HTTP 结果和 SQLite 记录。相同键换金额返回 409。
+- `python perf/bench.py --rounds 3`：通过 JMeter 在本地比较 1、10、30 线程下的独立订单写入，并对比连接复用开关。逐档统计成功 TPS、P95、P99 和错误率。
+- [运行环境、用例及计算口径](perf/README.md)。只使用合成订单，无需外部服务。
