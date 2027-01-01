@@ -52,7 +52,8 @@ def _run_one(case, client, ctx):
     status, ms = response["status"], response["ms"]
     assertions = [Assertion(a.type, local.render(a.path), a.op, local.render_obj(a.expected))
                   for a in case.assertions]
-    checks = evaluate(status, response["text"], response["json"], ms, assertions)
+    checks = evaluate(status, response["text"], response["json"], ms, assertions,
+                      orders=getattr(client, "orders", None))
     if not all(c.passed for c in checks):
         return fail("Assertion failed", status, ms, checks)
     extracted = {}

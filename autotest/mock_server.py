@@ -3,12 +3,14 @@ import json, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
+from .orders import Orders
+
 TOK = "mock-token-abc123"
 
 
 class MockAPI:
     def __init__(self, port=0):
-        self.orders = {}
+        self.orders = Orders()
         self.server = ThreadingHTTPServer(("127.0.0.1", port), self._handler())
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
@@ -57,9 +59,10 @@ class MockAPI:
                 if path == "/api/orders":
                     if self.headers.get("Authorization") != "Bearer " + TOK:
                         return self._send(401, {"msg": "unauthorized"})
-                    oid = "ORD" + str(len(outer.orders) + 1).zfill(4)
-                    order = {"id": oid, "amount": body.get("amount", 0), "status": "CREATED"}
-                    outer.orders[oid] = order
+                    amount = body.get("amount") if isinstance(body, dict) else None
+                    if type(amount) is not int or not 1 <= amount <= 10000:
+                        return self._send(400, {"msg": "invalid amount"})
+                    order = outer.orders.add(amount)
                     return self._send(200, {"data": order})
                 return self._send(404, {"msg": "not found"})
 
@@ -79,3 +82,4 @@ class MockAPI:
     def close(self):
         self.server.shutdown()
         self.server.server_close()
+        self.orders.close()

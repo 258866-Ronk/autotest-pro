@@ -33,6 +33,8 @@ def execute(args, root=None):
     cases = expand_data(load_cases(tc_dir), tc_dir)
     if not cases:
         raise ValueError("No test cases to execute")
+    if any("mock-only" in c.tags for c in cases) and (args.no_mock or args.base_url or env.get("baseUrl")):
+        raise ValueError("Reviewed demo cases require the built-in mock")
     mock = None
     base_url = args.base_url or env.get("baseUrl", "")
     if not args.no_mock and not base_url:
@@ -42,6 +44,7 @@ def execute(args, root=None):
     try:
         client = HttpClient(base_url, timeout=env.get("timeout", 5))
 
+        client.orders = mock.orders if mock else None
         initial = dict(env.get("variables") or {})
         started = datetime.now(timezone.utc).isoformat(timespec="seconds")
         t0 = time.perf_counter()

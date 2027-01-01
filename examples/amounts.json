@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {"amount": 0, "status": 400},
+    {"amount": 1, "status": 200},
+    {"amount": 2, "status": 200},
+    {"amount": 5000, "status": 200},
+    {"amount": 9999, "status": 200},
+    {"amount": 10000, "status": 200},
+    {"amount": 10001, "status": 400},
+    {"amount": null, "status": 400},
+    {"amount": "1", "status": 400},
+    {"amount": true, "status": 400},
+    {"amount": 2.5, "status": 400},
+    {"amount": 1, "status": 200},
+    {"amount": 0, "status": 200},
+    {"amount": 3, "status": 200, "url": "/other"}
+  ]
+}
