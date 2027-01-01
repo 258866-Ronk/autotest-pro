@@ -3,19 +3,36 @@ import sqlite3
 from threading import Lock
 
 
+class KeyConflict(ValueError):
+    """One order key cannot describe two different amounts."""
+
+
 class Orders:
     def __init__(self):
         self.lock = Lock()
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
         self.db.row_factory = sqlite3.Row
-        self.db.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, amount INTEGER, status TEXT)")
+        self.db.execute("""CREATE TABLE orders (
+            id INTEGER PRIMARY KEY, amount INTEGER NOT NULL, status TEXT NOT NULL,
+            request_key TEXT UNIQUE)""")
 
-    def add(self, amount):
+    @staticmethod
+    def _order(row):
+        return dict(id=f"ORD{row['id']:04d}", amount=row["amount"], status=row["status"])
+
+    def add(self, amount, key=None):
+        # SQLite allows multiple NULLs in a UNIQUE column: legacy calls stay independent.
+        # Serialize access to the shared connection, including the replay read.
         with self.lock, self.db:
-            number = self.db.execute(
-                "INSERT INTO orders(amount,status) VALUES(?, 'CREATED')", (amount,)
-            ).lastrowid
-        return dict(id=f"ORD{number:04d}", amount=amount, status="CREATED")
+            cur = self.db.execute(
+                "INSERT INTO orders(amount,status,request_key) VALUES(?, 'CREATED', ?) "
+                "ON CONFLICT(request_key) DO NOTHING", (amount, key))
+            if cur.rowcount:
+                return dict(id=f"ORD{cur.lastrowid:04d}", amount=amount, status="CREATED")
+            old = self.db.execute("SELECT * FROM orders WHERE request_key=?", (key,)).fetchone()
+            if old["amount"] != amount:
+                raise KeyConflict("key reused with different amount")
+            return self._order(old)
 
     def get(self, order_id):
         if not isinstance(order_id, str) or not order_id.startswith("ORD"):
@@ -27,7 +44,7 @@ class Orders:
             row = self.db.execute("SELECT * FROM orders WHERE id=?", (int(digits),)).fetchone()
         if row is None or order_id != f"ORD{row['id']:04d}":
             return None
-        return dict(id=order_id, amount=row["amount"], status=row["status"])
+        return self._order(row)
 
     def close(self):
         with self.lock:
